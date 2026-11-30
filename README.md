@@ -118,5 +118,3 @@ ResumeIQ is a modern, client-side React.js web application built for students an
 - **How does `localStorage` work here?** `storage.js` wraps `localStorage.getItem` and `setItem` in `try/catch` blocks, validates parsed objects, and stores only lightweight text excerpts and results (never binary PDF files).
 - **Why use token boundaries instead of `String.includes()`?** `text.includes("c")` would return `true` for words like `"react"` or `"css"`. Regex boundary checks guarantee accurate, deterministic skill detection.
 - **How are PDFs parsed without a backend?** `pdfjs-dist` runs Mozilla's PDF parser inside a Web Worker directly in the browser tab, preserving user privacy.
-#   R e s u m e I Q  
- 
