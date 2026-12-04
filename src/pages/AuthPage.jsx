@@ -20,9 +20,11 @@ export default function AuthPage({
   initialTab = 'login',
   onAuthSuccess,
   onContinueAsGuest,
+  notice = null,
 }) {
   const [tab, setTab] = useState(initialTab); // 'login' | 'signup'
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(''); // sign-up handle
+  const [identifier, setIdentifier] = useState(''); // login: email (cloud) or username (local)
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -46,7 +48,7 @@ export default function AuthPage({
     setDbConfigured(updated.configured);
     setSuccessMessage(
       updated.configured
-        ? 'Supabase database connected! Sign-ups and analyses will save to PostgreSQL.'
+        ? 'Supabase connected! Accounts use Supabase Auth (log in with email) and analyses save to PostgreSQL.'
         : 'Cleared custom Supabase config.'
     );
     setErrorMessage('');
@@ -64,12 +66,24 @@ export default function AuthPage({
 
     setIsLoading(true);
     try {
-      const user =
-        tab === 'signup'
-          ? await registerUser({ username, password, fullName, email })
-          : await loginUser({ username, password });
-
-      onAuthSuccess(user);
+      if (tab === 'signup') {
+        const result = await registerUser({ username, password, fullName, email });
+        if (result && result.needsConfirmation) {
+          // Supabase project requires email confirmation before first login
+          setTab('login');
+          setIdentifier(result.email);
+          setPassword('');
+          setConfirmPassword('');
+          setSuccessMessage(
+            `Account created. We sent a confirmation link to ${result.email}. Confirm it, then log in.`
+          );
+          return;
+        }
+        onAuthSuccess(result);
+      } else {
+        const user = await loginUser({ identifier, password });
+        onAuthSuccess(user);
+      }
     } catch (err) {
       setErrorMessage(err?.message || 'Authentication failed.');
     } finally {
@@ -133,6 +147,17 @@ export default function AuthPage({
           </button>
         </div>
 
+        {notice && !errorMessage && !successMessage && (
+          <div
+            className="alert alert-warning"
+            role="alert"
+            style={{ marginBottom: '14px' }}
+          >
+            <AlertCircle size={17} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>{notice.message}</span>
+          </div>
+        )}
+
         {errorMessage && (
           <div
             className="alert alert-error"
@@ -156,21 +181,39 @@ export default function AuthPage({
         )}
 
         <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="auth-username" className="form-label">
-              Username
-            </label>
-            <input
-              id="auth-username"
-              type="text"
-              className="input"
-              placeholder="e.g., vinayak_cs"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              autoComplete="username"
-            />
-          </div>
+          {tab === 'login' ? (
+            <div className="form-group">
+              <label htmlFor="auth-identifier" className="form-label">
+                {dbConfigured ? 'Email Address' : 'Username'}
+              </label>
+              <input
+                id="auth-identifier"
+                type={dbConfigured ? 'email' : 'text'}
+                className="input"
+                placeholder={dbConfigured ? 'student@college.edu' : 'e.g., vinayak_cs'}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+                autoComplete={dbConfigured ? 'email' : 'username'}
+              />
+            </div>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="auth-username" className="form-label">
+                Username
+              </label>
+              <input
+                id="auth-username"
+                type="text"
+                className="input"
+                placeholder="e.g., vinayak_cs"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                autoComplete="username"
+              />
+            </div>
+          )}
 
           {tab === 'signup' && (
             <>
@@ -191,7 +234,9 @@ export default function AuthPage({
               <div className="form-group">
                 <label htmlFor="auth-email" className="form-label">
                   <span>Email Address</span>
-                  <span className="form-label-optional">For emailing reports</span>
+                  <span className="form-label-optional">
+                    {dbConfigured ? 'Required: used to log in' : 'For emailing reports'}
+                  </span>
                 </label>
                 <input
                   id="auth-email"
@@ -200,6 +245,7 @@ export default function AuthPage({
                   placeholder="student@college.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  required={dbConfigured}
                   autoComplete="email"
                 />
               </div>
@@ -214,7 +260,7 @@ export default function AuthPage({
               id="auth-password"
               type="password"
               className="input"
-              placeholder="Enter password (min 4 chars)"
+              placeholder={`Enter password (min ${dbConfigured ? 8 : 4} chars)`}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
